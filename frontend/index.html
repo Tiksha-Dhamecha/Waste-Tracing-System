@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WasteTrace — City Waste Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --primary: #1ABC9C; --danger: #F85149; --warning: #D29922; 
+      --success: #3FB950; --info: #388BFD; --bg-main: #0D1117;
+      --bg-card: #161B22; --bg-input: #21262D; --border: rgba(255,255,255,0.08);
+      --text-main: #FFFFFF; --text-muted: #8B949E;
+      --font-body: 'DM Sans', sans-serif; --font-mono: 'Space Mono', monospace;
+      --rad-sm: 8px; --rad-md: 10px; --rad-lg: 20px;
+    }
+    [data-theme="light"] {
+      --bg-main: #F6F8FA; --bg-card: #FFFFFF; --bg-input: #E1E4E8;
+      --border: rgba(0,0,0,0.1); --text-main: #24292F; --text-muted: #57606A;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font-body); background: var(--bg-main); color: var(--text-main); font-size: 14px; overflow-x: hidden; }
+    .mono { font-family: var(--font-mono); }
+    button { cursor: pointer; border: none; background: none; color: inherit; font: inherit; transition: transform 0.1s, opacity 0.2s; }
+    button:active { transform: scale(0.96); }
+    button:hover { opacity: 0.8; }
+    
+    /* Core Utilities */
+    .flex { display: flex; } .col { flex-direction: column; } .wrap { flex-wrap: wrap; }
+    .items-center { align-items: center; } .justify-between { justify-content: space-between; } .justify-center { justify-content: center; }
+    .gap-2 { gap: 8px; } .gap-3 { gap: 12px; } .gap-4 { gap: 16px; } .gap-6 { gap: 24px; }
+    .text-sm { font-size: 12px; } .text-lg { font-size: 18px; font-weight: 700; } .text-xl { font-size: 24px; font-weight: 700; } .text-xxl { font-size: 32px; font-weight: 700; }
+    .text-muted { color: var(--text-muted); } .text-primary { color: var(--primary); }
+    .bold { font-weight: 700; } .uppercase { text-transform: uppercase; letter-spacing: 0.5px; }
+    
+    /* Components */
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--rad-md); padding: 16px; }
+    .badge { padding: 4px 10px; border-radius: var(--rad-lg); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+    .b-ok { background: rgba(63,185,80,0.15); color: var(--success); }
+    .b-warn { background: rgba(210,153,34,0.15); color: var(--warning); }
+    .b-err { background: rgba(248,81,73,0.15); color: var(--danger); }
+    .b-info { background: rgba(56,139,253,0.15); color: var(--info); }
+    .dot { width: 6px; height: 6px; border-radius: 50%; }
+    .dot-ok { background: var(--success); } .dot-warn { background: var(--warning); } .dot-err { background: var(--danger); }
+    
+    .btn-solid { background: var(--primary); color: #000; padding: 10px 16px; border-radius: var(--rad-sm); font-weight: 700; }
+    .btn-outline { border: 1px solid var(--border); padding: 10px 16px; border-radius: var(--rad-sm); font-weight: 500; }
+    
+    /* Layout */
+    .top-nav { height: 50px; background: var(--bg-card); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 24px; position: fixed; top: 0; left: 0; right: 0; z-index: 50; }
+    .nav-tabs button { padding: 0 16px; height: 50px; color: var(--text-muted); font-weight: 500; font-size: 13px; border-bottom: 2px solid transparent; }
+    .nav-tabs button.active { color: var(--primary); border-bottom-color: var(--primary); }
+    .app-bounds { margin-top: 50px; height: calc(100vh - 50px); overflow-y: auto; }
+    .screen { display: none; margin: 0 auto; padding: 24px; max-width: 1440px; }
+    .screen.active { display: block; animation: fadeIn 0.4s ease; }
+    
+    /* Animations */
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes slideIn { from { transform: translateX(-20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(26,188,156,0.4); } 70% { box-shadow: 0 0 0 10px rgba(26,188,156,0); } 100% { box-shadow: 0 0 0 0 rgba(26,188,156,0); } }
+    @keyframes moveRoute { 0% { stroke-dashoffset: 100; } 100% { stroke-dashoffset: 0; } }
+
+    /* Screen 1: Admin */
+    .admin-flex { display: flex; gap: 24px; align-items: flex-start; }
+    .sidebar { width: 220px; flex-shrink: 0; position: sticky; top: 24px; }
+    .sidebar-section { margin-bottom: 24px; }
+    .sidebar-link { display: block; padding: 10px 12px; color: var(--text-muted); border-radius: var(--rad-sm); margin-bottom: 4px; font-weight: 500; }
+    .sidebar-link.active { background: rgba(26,188,156,0.1); color: var(--primary); border-left: 3px solid var(--primary); border-radius: 0 var(--rad-sm) var(--rad-sm) 0; }
+    .sidebar-link:hover:not(.active) { background: var(--bg-card); color: var(--text-main); }
+    
+    .admin-main { flex: 1; min-width: 0; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .grid-60-40 { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; margin-top: 24px; }
+    .grid-50-50 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
+    
+    .live-map { height: 340px; background: #080A0F; border-radius: var(--rad-sm); position: relative; overflow: hidden; background-image: radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px); background-size: 20px 20px; }
+    .map-pin { position: absolute; transform: translate(-50%, -100%); width: 20px; height: 28px; background: var(--primary); clip-path: polygon(50% 100%, 100% 70%, 100% 0, 0 0, 0 70%); border-radius: 10px 10px 0 0; }
+    .alert-card { border-left: 3px solid; padding: 12px; background: rgba(255,255,255,0.02); margin-bottom: 8px; border-radius: 4px; display: flex; gap: 12px; }
+    .alert-cr { border-color: var(--danger); } .alert-wa { border-color: var(--warning); } .alert-in { border-color: var(--info); }
+    
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
+    th { text-align: left; padding: 12px; color: var(--text-muted); border-bottom: 1px solid var(--border); font-weight: 500; }
+    td { padding: 16px 12px; border-bottom: 1px solid var(--border); }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .progress-bar { width: 100px; height: 6px; background: var(--bg-input); border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--primary); }
+    
+    .feed-item { display: flex; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--border); animation: slideIn 0.4s ease-out; }
+    .avatar { width: 40px; height: 40px; border-radius: 50%; background: rgba(26,188,156,0.2); color: var(--primary); display: grid; place-items: center; font-weight: 700; flex-shrink: 0; }
+    
+    /* Screen 2: Contractor Mobile */
+    .mobile-frame { width: 390px; height: 800px; max-height: 85vh; margin: 0 auto; border: 8px solid #000; border-radius: 40px; background: var(--bg-main); position: relative; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,0.5); }
+    .m-header { padding: 24px 20px 16px; border-bottom: 1px solid var(--border); }
+    .m-content { flex: 1; overflow-y: auto; padding: 20px; padding-bottom: 80px; }
+    .m-nav { position: absolute; bottom: 0; left: 0; right: 0; height: 70px; background: rgba(22,27,34,0.9); backdrop-filter: blur(10px); display: flex; justify-content: space-around; align-items: center; border-top: 1px solid var(--border); }
+    .m-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--text-muted); font-size: 10px; font-weight: 500; }
+    .m-tab.active { color: var(--primary); }
+    .m-screen { display: none; } .m-screen.active { display: block; animation: fadeIn 0.3s; }
+    .score-circle { width: 140px; height: 140px; margin: 20px auto; border-radius: 50%; border: 10px solid rgba(26,188,156,0.1); border-top-color: var(--primary); display: grid; place-items: center;  }
+    
+    /* Screen 3: Citizen Portal */
+    .citizen-hero { background: linear-gradient(135deg, var(--bg-card) 0%, rgba(26,188,156,0.1) 100%); padding: 48px 24px; border-radius: var(--rad-lg); text-align: center; margin-bottom: 32px; border: 1px solid var(--border); }
+    .cit-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-bottom: 32px; }
+    .rep-btn { width: 100%; padding: 16px; font-size: 16px; border-radius: var(--rad-md); box-shadow: 0 8px 16px rgba(26,188,156,0.2); }
+    
+    /* Screen 4: Lifecycle Flow */
+    .sankey-viz { display: flex; justify-content: space-between; align-items: center; padding: 60px 0; position: relative; }
+    .node { width: 160px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--rad-sm); padding: 16px; z-index: 2; text-align: center; }
+    .connector { position: absolute; top: 50%; left: 160px; right: 160px; height: 2px; background: rgba(255,255,255,0.1); z-index: 1; }
+    .timeline { display: flex; justify-content: space-between; position: relative; margin: 48px 0; padding-top: 24px; overflow-x: auto; }
+    .tl-line { position: absolute; top: 35px; left: 40px; right: 40px; height: 2px; background: var(--primary); z-index: 0; }
+    .tl-node { display: flex; flex-direction: column; align-items: center; gap: 12px; z-index: 1; min-width: 100px; }
+    .tl-dot { width: 24px; height: 24px; border-radius: 50%; background: var(--bg-main); border: 2px solid var(--primary); display: grid; place-items: center; }
+    .tl-dot.done { background: var(--primary); }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navigation (Demo Switcher) -->
+  <nav class="top-nav">
+    <div class="flex items-center gap-3">
+      <div style="color: var(--primary); font-family: var(--font-mono); font-weight: 700; font-size: 18px;">WasteTrace</div>
+      <div class="badge b-ok" style="border-radius: 4px; font-size: 9px;"><div class="dot dot-ok" style="animation: pulse 2s infinite"></div> LIVE</div>
+    </div>
+    <div class="nav-tabs flex">
+      <button class="active" onclick="showScreen('admin')">Admin Dashboard</button>
+      <button onclick="showScreen('contractor')">Contractor App</button>
+      <button onclick="showScreen('citizen')">Citizen Portal</button>
+      <button onclick="showScreen('lifecycle')">Lifecycle Flow</button>
+    </div>
+    <button class="btn-outline text-sm" onclick="toggleTheme()">🌓 Theme</button>
+  </nav>
+
+  <div class="app-bounds">
+    <!-- SCREEN 1: ADMIN DASHBOARD -->
+    <div id="admin" class="screen active" style="padding: 0; max-width: 100%;">
+      <div class="admin-flex" style="gap: 0; align-items: stretch;">
+        <!-- Sidebar -->
+        <aside class="sidebar" style="height: calc(100vh - 50px); border-right: 1px solid var(--border); padding: 24px 20px; box-sizing: border-box; display: flex; flex-direction: column; position: sticky; top: 0;">
+          <div style="flex: 1;">
+            <div class="sidebar-section">
+              <div class="text-xs text-muted uppercase bold" style="margin-bottom: 8px; padding-left: 12px;">Overview</div>
+              <a class="sidebar-link active">Dashboard</a>
+              <a class="sidebar-link">Live Map</a>
+              <a class="sidebar-link">Anomaly Alerts</a>
+            </div>
+            <div class="sidebar-section">
+              <div class="text-xs text-muted uppercase bold" style="margin-bottom: 8px; padding-left: 12px;">Stakeholders</div>
+              <a class="sidebar-link">Citizens</a>
+              <a class="sidebar-link">Contractors</a>
+              <a class="sidebar-link">Authorities</a>
+            </div>
+            <div class="sidebar-section">
+              <div class="text-xs text-muted uppercase bold" style="margin-bottom: 8px; padding-left: 12px;">Reports</div>
+              <a class="sidebar-link">Waste Lifecycle</a>
+              <a class="sidebar-link">Analytics</a>
+              <a class="sidebar-link">Audit Log</a>
+            </div>
+          </div>
+          <div class="flex items-center gap-3" style="padding: 12px; margin-top: auto;">
+            <div class="avatar">A</div>
+            <div><div class="text-sm bold">Admin User</div><div class="text-xs text-muted">Logout</div></div>
+          </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="admin-main" style="padding: 24px 32px; max-width: 1200px; width: 100%;">
+          <div class="flex justify-between items-center" style="margin-bottom: 32px;">
+            <div>
+              <h1 class="text-xxl">City Waste Dashboard</h1>
+              <p class="text-muted" style="margin-top: 4px;">Central Zone · Last updated: <span class="mono">Just now</span></p>
+            </div>
+            <div class="flex gap-4">
+              <button class="btn-outline">Export Report</button>
+              <button class="btn-solid">+ Log Pickup</button>
+            </div>
+          </div>
+
+          <!-- KPIs -->
+          <div class="grid-4" id="kpi-container"></div>
+
+          <!-- Map & Alerts -->
+          <div class="grid-60-40">
+            <div class="card col" style="height: 400px;">
+              <div class="flex justify-between" style="margin-bottom: 16px;">
+                <h3 class="flex items-center gap-2">Live Collection Map <div class="dot dot-ok" style="animation: pulse 2s infinite"></div></h3>
+                <div class="text-muted text-sm">Zone: Central</div>
+              </div>
+              <div class="live-map" style="flex: 1; height: 100%;">
+                <!-- Map pins -->
+                <div class="map-pin" style="left: 20%; top: 30%;"></div>
+                <div class="map-pin" style="left: 45%; top: 50%; background: var(--danger);"></div>
+                <div class="map-pin" style="left: 70%; top: 60%; background: var(--warning);"></div>
+                <!-- Animated truck SVG -->
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="var(--info)" style="position:absolute; left: 10%; top: 80%; animation: drive 10s infinite linear;">
+                  <path d="M20,8h-3V6c0-1.1-0.9-2-2-2H3C1.9,4,1,4.9,1,6v11h2c0,1.66,1.34,3,3,3s3-1.34,3-3h6c0,1.66,1.34,3,3,3s3-1.34,3-3h2v-5 L20,8z M6,18.5c-0.83,0-1.5-0.67-1.5-1.5s0.67-1.5,1.5-1.5s1.5,0.67,1.5,1.5S6.83,18.5,6,18.5z M18,18.5 c-0.83,0-1.5-0.67-1.5-1.5s0.67-1.5,1.5-1.5s1.5,0.67,1.5,1.5S18.83,18.5,18,18.5z M17,12V9.5h2.5l1.96,2.5H17z"/>
+                </svg>
+              </div>
+              <style>@keyframes drive { 100% { left: 90%; top: 10%; } }</style>
+            </div>
+            <div class="card col" style="height: 400px; display: flex; flex-direction: column;">
+              <div class="flex justify-between" style="margin-bottom: 16px; flex-shrink: 0;">
+                <h3>Active Alerts</h3>
+                <div class="badge b-err">7 New</div>
+              </div>
+              <div id="alerts-container" style="flex:1; overflow-y:auto; padding-right: 8px;"></div>
+            </div>
+          </div>
+
+          <!-- Charts -->
+          <div class="grid-50-50">
+            <div class="card" style="display: flex; flex-direction: column;">
+              <h3 style="margin-bottom:16px; flex-shrink: 0;">Collection Trend</h3>
+              <div style="position: relative; height: 250px; width: 100%;">
+                <canvas id="lineChart"></canvas>
+              </div>
+            </div>
+            <div class="card" style="display: flex; flex-direction: column;">
+              <h3 style="margin-bottom:16px; flex-shrink: 0;">Waste Type Breakdown</h3>
+              <div style="position: relative; height: 250px; width: 100%;">
+                <canvas id="donutChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Table -->
+          <div class="card" style="margin-top: 24px;">
+            <div class="flex justify-between items-center" style="margin-bottom: 8px;">
+              <h3>Contractor Performance</h3>
+              <div class="flex gap-4 text-sm text-muted">
+                <span class="text-primary bold" style="border-bottom: 1px solid">Today</span>
+                <span>This Week</span> <span>This Month</span>
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Contractor Name</th> <th>Zone</th> <th>Pickups</th>
+                  <th>On-Time Rate</th> <th>Anomalies</th> <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="contractor-table"></tbody>
+            </table>
+          </div>
+
+          <!-- Citizen Reports Feeds -->
+          <div class="card" style="margin-top: 24px;">
+            <div class="flex justify-between items-center" style="margin-bottom: 16px;">
+              <h3 class="flex items-center gap-2">Citizen Reports — Live Feed <div class="dot dot-ok" style="animation: pulse 2s infinite"></div></h3>
+              <div class="text-xs text-muted">Auto-updating...</div>
+            </div>
+            <div id="reports-feed"></div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- SCREEN 2: CONTRACTOR APP (MOBILE) -->
+    <div id="contractor" class="screen">
+      <div class="mobile-frame">
+        <div class="m-header">
+          <div class="text-sm text-muted">Good morning,</div>
+          <div class="text-xl">Ramesh Driver</div>
+        </div>
+        <div class="m-content">
+          <div class="card cit-card" style="text-align:center; padding: 24px;">
+            <div class="text-muted text-sm uppercase bold">Today's Progress</div>
+            <div class="score-circle">
+              <div class="col items-center">
+                <div class="text-xxl mono">24</div>
+                <div class="text-sm text-muted">of 35 done</div>
+              </div>
+            </div>
+            <div class="flex gap-2 justify-center" style="margin-top:16px;">
+              <button class="btn-outline flex-1">Report Issue</button>
+              <button class="btn-solid flex-1">Scan QR</button>
+            </div>
+          </div>
+          <h3 style="margin: 24px 0 16px;">Next Stops</h3>
+          <div class="card" style="margin-bottom:12px;">
+            <div class="flex justify-between items-center" style="margin-bottom:8px;">
+              <div class="badge b-info">Stop #25</div>
+              <div class="mono text-muted text-sm">10:45 AM</div>
+            </div>
+            <div class="bold">142 Navrangpura Society</div>
+            <div class="text-sm text-muted" style="margin-top:4px;">Bin ID: <span class="mono">BIN-8821</span></div>
+          </div>
+        </div>
+        <div class="m-nav">
+          <div class="m-tab active"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</div>
+          <div class="m-tab"><svg viewBox="0 0 24 24"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></svg>Route</div>
+          <div class="m-tab"><svg viewBox="0 0 24 24"><path d="M3 3h6v6H3V3m2 2v2h2V5H5m8-2h6v6h-6V3m2 2v2h2V5h-2M3 13h6v6H3v-6m2 2v2h2v-2H5m8-2h6v6h-6v-6m2 2v2h2v-2h-2z"/></svg>Scan</div>
+          <div class="m-tab"><svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>Profile</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCREEN 3: CITIZEN PORTAL -->
+    <div id="citizen" class="screen">
+      <div style="max-width:800px; margin:0 auto;">
+        <div class="flex items-center gap-3" style="margin-bottom: 24px;">
+          <div class="avatar" style="width:40px; height:40px;">P</div>
+          <div class="text-xxl">My Waste Portal</div>
+        </div>
+
+        <div class="citizen-hero">
+          <div class="text-muted text-sm uppercase bold" style="margin-bottom: 12px;">Your Bin Status</div>
+          <div class="mono text-xxl" style="margin-bottom: 8px;">BIN-A492</div>
+          <div class="badge b-ok" style="font-size: 14px; padding: 6px 16px;"><div class="dot dot-ok"></div> Next pickup: Tomorrow 8AM</div>
+        </div>
+
+        <div class="cit-grid">
+          <div class="card text-center"><div class="text-xxl mono text-primary">12</div><div class="text-sm text-muted">Pickups this month</div></div>
+          <div class="card text-center"><div class="text-xxl mono">98%</div><div class="text-sm text-muted">Segregation Score</div></div>
+          <div class="card text-center"><div class="text-xxl mono text-warning">450</div><div class="text-sm text-muted">Reward Points</div></div>
+        </div>
+
+        <button class="btn-solid rep-btn">⚠ Report an Issue in My Area</button>
+
+        <h3 style="margin: 40px 0 16px;">Recent Community Reports</h3>
+        <div class="card" id="cit-reports"></div>
+      </div>
+    </div>
+
+    <!-- SCREEN 4: LIFECYCLE FLOW -->
+    <div id="lifecycle" class="screen">
+      <h1 class="text-xxl" style="text-align:center; margin-bottom: 8px;">End-to-End Waste Journey</h1>
+      <p class="text-center text-muted">Citywide Material Flow · Last 24 Hours</p>
+
+      <!-- Funnel / Sankey Mock -->
+      <div class="sankey-viz">
+        <div class="connector"></div>
+        <div class="node"><div class="text-muted text-sm uppercase bold">Generated</div><div class="text-xxl mono">1,400T</div></div>
+        <div class="node"><div class="text-muted text-sm uppercase bold">Collected</div><div class="text-xxl mono text-primary">1,284T</div></div>
+        <div class="node"><div class="text-muted text-sm uppercase bold">Processed</div><div class="text-xxl mono text-info">1,150T</div></div>
+        <div class="col gap-4">
+          <div class="card flex justify-between items-center" style="width: 200px; padding:12px; z-index:2; border-left:4px solid var(--success)"><span class="bold">Recycled</span> <span class="mono">600T</span></div>
+          <div class="card flex justify-between items-center" style="width: 200px; padding:12px; z-index:2; border-left:4px solid var(--warning)"><span class="bold">Landfill</span> <span class="mono">500T</span></div>
+          <div class="card flex justify-between items-center" style="width: 200px; padding:12px; z-index:2; border-left:4px solid var(--danger)"><span class="bold text-danger">Unaccounted</span> <span class="mono">50T</span></div>
+        </div>
+      </div>
+
+      <h3 style="margin: 48px 0 16px;">Typical Bin Journey</h3>
+      <div class="timeline">
+        <div class="tl-line"></div>
+        <div class="tl-node"><div class="tl-dot done"></div><div class="bold text-sm">Bin Scanned</div><div class="mono text-xs text-muted">08:14</div></div>
+        <div class="tl-node"><div class="tl-dot done"></div><div class="bold text-sm">Truck Loaded</div><div class="mono text-xs text-muted">08:32</div></div>
+        <div class="tl-node"><div class="tl-dot done"></div><div class="bold text-sm">Gate Arrived</div><div class="mono text-xs text-muted">09:45</div></div>
+        <div class="tl-node"><div class="tl-dot done"></div><div class="bold text-sm">Weighed</div><div class="mono text-xs text-muted">09:47</div></div>
+        <div class="tl-node"><div class="tl-dot done"></div><div class="bold text-sm">Plant Drop</div><div class="mono text-xs text-muted">10:20</div></div>
+        <div class="tl-node"><div class="tl-dot"></div><div class="bold text-sm text-muted">Confirmed</div><div class="mono text-xs text-muted">Pending</div></div>
+      </div>
+
+      <div class="card" style="margin-top: 40px;">
+        <h3>Zone Accountability Breakdown</h3>
+        <table style="margin-top:20px;">
+          <thead><tr><th>Zone</th><th>Generated</th><th>Collected</th><th>Processed</th><th>Loss Gap</th><th>Score</th></tr></thead>
+          <tbody>
+            <tr><td class="bold">Central</td><td class="mono">400T</td><td class="mono">390T</td><td class="mono">385T</td><td class="mono text-success">15T</td><td><div class="badge b-ok">96%</div></td></tr>
+            <tr><td class="bold">North</td><td class="mono">350T</td><td class="mono">320T</td><td class="mono">300T</td><td class="mono text-warning">50T</td><td><div class="badge b-warn">85%</div></td></tr>
+            <tr style="background: rgba(248,81,73,0.05);"><td class="bold text-danger">South</td><td class="mono">650T</td><td class="mono">574T</td><td class="mono">465T</td><td class="mono text-danger">185T</td><td><div class="badge b-err">71%</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Theme Toggle
+    function toggleTheme() {
+      const html = document.documentElement;
+      const t = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', t);
+      initCharts(); // Redraw charts with new colors
+    }
+
+    // Screen Navigation
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.nav-tabs button').forEach(el => el.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      event.target.classList.add('active');
+    }
+
+    // 1. Render Admin KPIs
+    const kpis = [
+      { l: 'Pickups Today', v: '1,284', t: '↑8% vs yday', c: 'var(--primary)', b: 'b-ok' },
+      { l: 'Waste Processed', v: '48.3T', t: '↑5%', c: 'var(--info)', b: 'b-info' },
+      { l: 'Anomalies Flagged', v: '7', t: '↑3 new', c: 'var(--danger)', b: 'b-err' },
+      { l: 'Contractor Score', v: '82%', t: '-- flat', c: 'var(--warning)', b: 'b-warn' }
+    ];
+    document.getElementById('kpi-container').innerHTML = kpis.map(k => `
+      <div class="card col justify-between">
+        <div class="text-muted text-sm uppercase bold">${k.l}</div>
+        <div class="flex items-center justify-between" style="margin-top:16px;">
+          <div class="text-xxl mono" style="color:${k.c}">${k.v}</div>
+          <div class="badge ${k.b}">${k.t}</div>
+        </div>
+      </div>
+    `).join('');
+
+    // 2. Render Alerts
+    const alerts = [
+      { t: 'CRITICAL', m: 'Illegal dumping — Zone E', time: '09:14', cls: 'alert-cr', b: 'b-err' },
+      { t: 'WARNING', m: 'Route delay — Truck #07', time: '08:55', cls: 'alert-wa', b: 'b-warn' },
+      { t: 'CRITICAL', m: 'Recycling diverted — Sector 12', time: '08:31', cls: 'alert-cr', b: 'b-err' },
+      { t: 'INFO', m: 'Daily report ready for review', time: '08:00', cls: 'alert-in', b: 'b-info' }
+    ];
+    document.getElementById('alerts-container').innerHTML = alerts.map(a => `
+      <div class="alert-card ${a.cls}">
+        <div class="col justify-between" style="flex:1;">
+          <div class="flex items-center justify-between">
+            <span class="badge ${a.b}" style="font-size:9px;">${a.t}</span>
+            <span class="mono text-muted text-sm">${a.time}</span>
+          </div>
+          <div class="bold" style="margin-top:6px; font-size:13px;">${a.m}</div>
+        </div>
+      </div>
+    `).join('');
+
+    // 3. Render Table
+    const contractors = [
+      { n: 'GreenHaul Co.', z: 'A, B', p: '412', r: 94, a: 0, s: 'Excellent', b: 'b-ok' },
+      { n: 'CityClean Ltd.', z: 'C, D', p: '388', r: 72, a: 3, s: 'Good', b: 'b-info' },
+      { n: 'WastePro Ind.', z: 'E', p: '145', r: 45, a: 7, s: 'Critical', b: 'b-err' },
+      { n: 'SwiftBin Svc.', z: 'F, G', p: '339', r: 88, a: 1, s: 'Good', b: 'b-info' }
+    ];
+    document.getElementById('contractor-table').innerHTML = contractors.map(c => `
+      <tr>
+        <td class="bold">${c.n}</td> <td>Zone ${c.z}</td> <td class="mono">${c.p}</td>
+        <td><div class="flex items-center gap-2"><div class="progress-bar"><div class="progress-fill" style="width:${c.r}%; ${c.r<50?'background:var(--danger)':''}"></div></div><span class="mono text-sm">${c.r}%</span></div></td>
+        <td><div class="badge ${c.a>0?'b-err':'b-ok'}">${c.a}</div></td>
+        <td><div class="badge ${c.b}">${c.s}</div></td>
+      </tr>
+    `).join('');
+
+    // 4. Render Reports Feed & Citizen Module
+    const reports = [
+      { n: 'Ravi K.', m: 'Overflow bin, Maninagar', t: '2 min ago', s: 'Pending', b: 'b-warn', init: 'R' },
+      { n: 'Priya M.', m: 'Bin collected on time, Navrangpura', t: '14 min ago', s: 'Verified', b: 'b-ok', init: 'P' },
+      { n: 'Arjun J.', m: 'Illegal dumping near canal, Vasna', t: '31 min ago', s: 'Critical', b: 'b-err', init: 'A' },
+      { n: 'Sneha B.', m: 'Segregated waste not picked up', t: '48 min ago', s: 'Review', b: 'b-info', init: 'S' }
+    ];
+    const genFeedHtml = (arr) => arr.map(r => `
+      <div class="feed-item">
+        <div class="avatar">${r.init}</div>
+        <div class="col justify-center" style="flex:1;">
+          <div class="text-sm">${r.m}</div>
+          <div class="text-xs text-muted flex items-center gap-2" style="margin-top:4px;">
+            <span class="bold">${r.n}</span> · <span>${r.t}</span> · <span class="text-${Math.random()>0.5?'primary':'warning'}">📍 GPS Locked</span>
+          </div>
+        </div>
+        <div class="badge ${r.b}" style="align-self:center;">${r.s}</div>
+      </div>
+    `).join('');
+    
+    document.getElementById('reports-feed').innerHTML = genFeedHtml(reports);
+    document.getElementById('cit-reports').innerHTML = genFeedHtml(reports.slice(0,3));
+
+    // Simulate Feed updates
+    setInterval(() => {
+      const r = reports.pop();
+      reports.unshift(r); 
+      document.getElementById('reports-feed').innerHTML = genFeedHtml(reports);
+    }, 5000);
+
+    // 5. Charts Init
+    let c1, c2;
+    function initCharts() {
+      if(c1) c1.destroy(); if(c2) c2.destroy();
+      const style = getComputedStyle(document.body);
+      const pri = style.getPropertyValue('--primary').trim();
+      const inf = style.getPropertyValue('--info').trim();
+      const txt = style.getPropertyValue('--text-muted').trim();
+      const grd = style.getPropertyValue('--border').trim();
+
+      Chart.defaults.color = txt;
+      Chart.defaults.font.family = "'Space Mono', monospace";
+
+      c1 = new Chart(document.getElementById('lineChart'), {
+        type: 'line',
+        data: {
+          labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          datasets: [
+            { label: 'Collected', data: [110, 115, 108, 120, 122, 118, 128], borderColor: pri, backgroundColor: pri+'22', fill: true, tension: 0.4 },
+            { label: 'Processed', data: [100, 110, 105, 112, 115, 110, 115], borderColor: inf, backgroundColor: inf+'22', fill: true, tension: 0.4 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { grid:{color:grd}}, x: { grid:{color:grd}} } }
+      });
+
+      c2 = new Chart(document.getElementById('donutChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Organic', 'Recyclable', 'Hazardous', 'Residual'],
+          datasets: [{ data: [45, 30, 10, 15], backgroundColor: [style.getPropertyValue('--success').trim(), inf, style.getPropertyValue('--warning').trim(), '#57606A'], borderWidth: 0 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '75%', plugins: { legend: { position: 'right' } } }
+      });
+    }
+    
+    // Slight delay to ensure CDN load
+    setTimeout(initCharts, 200);
+  </script>
+</body>
+</html>
